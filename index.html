@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>捕魚機</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            font-family: 'Arial', sans-serif;
+        }
+
+        .game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: linear-gradient(to bottom, #0a1f3a 0%, #1a4d6d 50%, #0d2b45 100%);
+            border: 3px solid #ffdd00;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(255, 221, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .info-panel {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            color: #ffdd00;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            z-index: 10;
+        }
+
+        .info-item {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 2px solid #ffdd00;
+        }
+
+        .game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            backdrop-filter: blur(2px);
+        }
+
+        .game-over-screen.show {
+            display: flex;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .game-over-text {
+            color: #ffdd00;
+            font-size: 70px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.8);
+            animation: slideDown 0.6s ease-out;
+        }
+
+        .score-board {
+            background: linear-gradient(135deg, rgba(255, 221, 0, 0.1) 0%, rgba(255, 165, 0, 0.1) 100%);
+            border: 3px solid #ffdd00;
+            border-radius: 15px;
+            padding: 30px 50px;
+            margin-bottom: 40px;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(255, 221, 0, 0.3);
+            animation: slideDown 0.8s ease-out;
+        }
+
+        .score-item {
+            margin: 15px 0;
+            font-size: 32px;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        .score-item .label {
+            color: #ffdd00;
+            margin-right: 15px;
+            font-weight: bold;
+        }
+
+        .score-item .value {
+            color: #00ff00;
+            font-weight: bold;
+            font-size: 40px;
+        }
+
+        .rank-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #ffdd00 0%, #ffa500 100%);
+            color: #000;
+            padding: 10px 20px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 24px;
+            margin-top: 15px;
+            box-shadow: 0 4px 15px rgba(255, 221, 0, 0.5);
+        }
+
+        .restart-btn {
+            background: linear-gradient(135deg, #ffdd00 0%, #ffaa00 100%);
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 15px rgba(255, 221, 0, 0.4);
+        }
+
+        .restart-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(255, 221, 0, 0.6);
+        }
+
+        .restart-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="info-panel">
+            <div class="info-item">得分: <span id="score">0</span></div>
+            <div class="info-item">金錢: <span id="money">1000</span></div>
+            <div class="info-item">時間: <span id="time">60</span>s</div>
+        </div>
+        <div class="game-over-screen" id="gameOverScreen">
+            <div class="game-over-text">遊戲結束！</div>
+            <div class="score-board">
+                <div class="score-item">
+                    <span class="label">總得分：</span>
+                    <span class="value" id="finalScore">0</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">獲得金錢：</span>
+                    <span class="value" id="finalMoney">0</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">擊中魚數：</span>
+                    <span class="value" id="fishCount">0</span>
+                </div>
+                <div id="rankBadge" class="rank-badge"></div>
+            </div>
+            <button class="restart-btn" onclick="location.reload()">重新開始</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 遊戲狀態
+        const gameState = {
+            score: 0,
+            money: 1000,
+            timeLeft: 60,
+            gameOver: false,
+            mouseX: canvas.width / 2,
+            mouseY: canvas.height - 50,
+            fishCaught: 0,
+            initialMoney: 1000
+        };
+
+        // 魚類陣列
+        let fishes = [];
+        let bullets = [];
+
+        // 魚類類別
+        class Fish {
+            constructor() {
+                this.size = Math.random() * 10 + 15;
+                this.speed = Math.random() * 2 + 1;
+                this.x = Math.random() * (canvas.width - this.size);
+                this.y = Math.random() * (canvas.height * 0.6);
+                this.angle = Math.random() * Math.PI * 2;
+                this.color = this.randomColor();
+                this.points = Math.floor(this.size / 5) * 10;
+                this.health = 1;
+                this.maxHealth = 1;
+            }
+
+            randomColor() {
+                const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA502', '#95E1D3', '#F38181'];
+                return colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            update() {
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed;
+
+                // 邊界反彈
+                if (this.x - this.size < 0 || this.x + this.size > canvas.width) {
+                    this.angle = Math.PI - this.angle;
+                }
+                if (this.y - this.size < 0 || this.y + this.size > canvas.height) {
+                    this.angle = -this.angle;
+                }
+
+                // 確保fish在邊界內
+                this.x = Math.max(this.size, Math.min(canvas.width - this.size, this.x));
+                this.y = Math.max(this.size, Math.min(canvas.height - this.size, this.y));
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // 繪製魚身
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.size, this.size * 0.6, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 繪製魚尾
+                ctx.beginPath();
+                ctx.moveTo(this.size, 0);
+                ctx.lineTo(this.size + this.size * 0.6, -this.size * 0.4);
+                ctx.lineTo(this.size + this.size * 0.6, this.size * 0.4);
+                ctx.closePath();
+                ctx.fill();
+
+                // 繪製眼睛
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(-this.size * 0.3, -this.size * 0.2, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            isHit(bulletX, bulletY, bulletRadius) {
+                const dx = this.x - bulletX;
+                const dy = this.y - bulletY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                return distance < this.size + bulletRadius;
+            }
+        }
+
+        // 子彈類別
+        class Bullet {
+            constructor(x, y, targetX, targetY) {
+                this.x = x;
+                this.y = y;
+                this.radius = 4;
+                this.speed = 6;
+                const dx = targetX - x;
+                const dy = targetY - y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                this.vx = (dx / dist) * this.speed;
+                this.vy = (dy / dist) * this.speed;
+                this.life = 600; // 幀
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life--;
+            }
+
+            draw() {
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 光暈效果
+                ctx.strokeStyle = 'rgba(255, 215, 0, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius + 4, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            isOffScreen() {
+                return this.x < 0 || this.x > canvas.width || 
+                       this.y < 0 || this.y > canvas.height || 
+                       this.life <= 0;
+            }
+        }
+
+        // 炮台類別
+        class Cannon {
+            constructor() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 30;
+                this.width = 40;
+                this.height = 50;
+                this.angle = 0;
+            }
+
+            update(mouseX, mouseY) {
+                const dx = mouseX - this.x;
+                const dy = mouseY - this.y;
+                this.angle = Math.atan2(dy, dx);
+            }
+
+            draw() {
+                // 基座
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#FFA500';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // 炮管
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = '#FF8C00';
+                ctx.fillRect(0, -8, 40, 16);
+                ctx.restore();
+
+                // 裝飾
+                ctx.fillStyle = '#FF6347';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 15, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            fire() {
+                const bulletX = this.x + Math.cos(this.angle) * 35;
+                const bulletY = this.y + Math.sin(this.angle) * 35;
+                const targetX = canvas.width * 0.5 + Math.random() * canvas.width * 0.4 - canvas.width * 0.2;
+                const targetY = canvas.height * 0.3 + Math.random() * canvas.height * 0.4;
+                bullets.push(new Bullet(bulletX, bulletY, gameState.mouseX, gameState.mouseY));
+            }
+        }
+
+        const cannon = new Cannon();
+
+        // 初始化遊戲
+        function init() {
+            fishes = [];
+            bullets = [];
+            gameState.score = 0;
+            gameState.money = 1000;
+            gameState.initialMoney = 1000;
+            gameState.timeLeft = 60;
+            gameState.gameOver = false;
+            gameState.fishCaught = 0;
+
+            // 建立初始魚群
+            for (let i = 0; i < 8; i++) {
+                fishes.push(new Fish());
+            }
+        }
+
+        // 遊戲迴圈
+        function gameLoop() {
+            if (gameState.gameOver) {
+                return;
+            }
+
+            // 清空畫布
+            ctx.fillStyle = 'rgba(10, 31, 58, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 更新和繪製
+            cannon.update(gameState.mouseX, gameState.mouseY);
+            cannon.draw();
+
+            // 更新魚
+            for (let i = fishes.length - 1; i >= 0; i--) {
+                fishes[i].update();
+                fishes[i].draw();
+            }
+
+            // 更新子彈
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].update();
+                bullets[i].draw();
+
+                // 檢查子彈與魚的碰撞
+                for (let j = fishes.length - 1; j >= 0; j--) {
+                    if (fishes[j].isHit(bullets[i].x, bullets[i].y, bullets[i].radius)) {
+                        // 命中！
+                        gameState.score += fishes[j].points;
+                        gameState.money += fishes[j].points;
+                        gameState.fishCaught++;
+
+                        // 建立爆炸效果
+                        createExplosion(fishes[j].x, fishes[j].y);
+
+                        // 移除魚
+                        fishes.splice(j, 1);
+
+                        // 移除子彈
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                }
+
+                // 移除超出屏幕的子彈
+                if (bullets[i] && bullets[i].isOffScreen()) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // 如果魚不足，生成新的
+            if (fishes.length < 3) {
+                fishes.push(new Fish());
+            }
+
+            // 更新UI
+            document.getElementById('score').textContent = gameState.score;
+            document.getElementById('money').textContent = gameState.money;
+            document.getElementById('time').textContent = gameState.timeLeft;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 計算評級
+        function calculateRank(score) {
+            if (score >= 2000) return '🏆 傳奇漁夫';
+            if (score >= 1500) return '⭐ 高級漁夫';
+            if (score >= 1000) return '✨ 熟練漁夫';
+            if (score >= 500) return '🎣 初級漁夫';
+            if (score >= 300) return '🐟 新手漁夫';
+            return '😢 訓練中';
+        }
+
+        // 顯示遊戲結束畫面
+        function showGameOver() {
+            const earnedMoney = gameState.money - gameState.initialMoney;
+            document.getElementById('finalScore').textContent = gameState.score;
+            document.getElementById('finalMoney').textContent = earnedMoney >= 0 ? '+' + earnedMoney : earnedMoney;
+            document.getElementById('fishCount').textContent = gameState.fishCaught;
+            document.getElementById('rankBadge').textContent = calculateRank(gameState.score);
+            document.getElementById('gameOverScreen').classList.add('show');
+        }
+        function createExplosion(x, y) {
+            const particles = [];
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 30,
+                    color: ['#FFD700', '#FFA500', '#FF6347'][Math.floor(Math.random() * 3)]
+                });
+            }
+
+            const startTime = Date.now();
+            function drawParticles() {
+                const elapsed = Date.now() - startTime;
+                for (let p of particles) {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.2; // 重力
+                    p.life--;
+
+                    const alpha = p.life / 30;
+                    ctx.fillStyle = p.color.slice(0, -1) + ', ' + alpha + ')';
+                    ctx.fillStyle = ctx.fillStyle.replace('#', 'rgba(');
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (particles.some(p => p.life > 0)) {
+                    requestAnimationFrame(drawParticles);
+                }
+            }
+            drawParticles();
+        }
+
+        // 滑鼠移動事件
+        document.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            gameState.mouseX = e.clientX - rect.left;
+            gameState.mouseY = e.clientY - rect.top;
+        });
+
+        // 滑鼠點擊事件
+        canvas.addEventListener('click', () => {
+            if (!gameState.gameOver && gameState.money >= 10) {
+                cannon.fire();
+                gameState.money -= 10;
+                
+                // 檢查金錢是否用盡
+                if (gameState.money <= 0) {
+                    gameState.gameOver = true;
+                    gameState.money = 0;
+                    setTimeout(() => {
+                        showGameOver();
+                    }, 100);
+                }
+            }
+        });
+
+        // 倒計時
+        setInterval(() => {
+            if (!gameState.gameOver) {
+                gameState.timeLeft--;
+                if (gameState.timeLeft <= 0) {
+                    gameState.gameOver = true;
+                    showGameOver();
+                }
+            }
+        }, 1000);
+
+        // 啟動遊戲
+        init();
+        gameLoop();
+    </script>
+</body>
+</html>
